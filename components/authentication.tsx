@@ -16,28 +16,51 @@ import {
   signupWithEmailAndPassword,
 } from "@/lib/firebase/auth";
 import { useRouter } from "next/navigation";
-import { User } from "firebase/auth";
+import { deleteUser, User } from "firebase/auth";
+import createUserOnAuth from "@/api/createUserOnAuth";
+import { UserModel, UserPayloadModel } from "@/models/User";
 
 export default function Authentication() {
+  const [firstName, setFirstName] = useState<string>();
+  const [lastName, setLastName] = useState<string>();
   const [email, setEmail] = useState<string>();
   const [password, setPassword] = useState<string>();
   const [viewPassword, setViewPassword] = useState<boolean>(false);
   const [login, setLogin] = useState<boolean>(false);
   const router = useRouter();
   const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string>();
 
   const handleAuthentication = async () => {
     setLoading(true);
     try {
-      let result: User | undefined;
+      let firebaseUser: User | undefined;
       if (!email || !password) return;
       if (login) {
-        result = await loginWithEmailAndPassword(email, password);
+        firebaseUser = await loginWithEmailAndPassword(email, password);
+        if (firebaseUser?.uid) {
+          router.push("/portal/applications");
+        }
       } else {
-        result = await signupWithEmailAndPassword(email, password);
-      }
-      if (result?.uid) {
-        router.push("/portal/applications");
+        firebaseUser = await signupWithEmailAndPassword(email, password);
+        if (firebaseUser == undefined) {
+          setError("Sign up unavailable. Please try again later");
+          return;
+        }
+        const userPayload: UserPayloadModel = {
+          uid: firebaseUser?.uid || "",
+          name: firebaseUser?.displayName || "",
+          email: firebaseUser?.email || "",
+          profileImageUrl: firebaseUser?.photoURL || "",
+        };
+        const createdNewUser = await createUserOnAuth(userPayload);
+        if (!createdNewUser) {
+          await deleteUser(firebaseUser);
+          setError("Internal Error. Please try again later");
+          return;
+        } else {
+          router.push("/portal/applications");
+        }
       }
     } catch (err) {
       console.log(err);
@@ -49,7 +72,7 @@ export default function Authentication() {
   if (login) {
     return (
       <div className="w-full h-screen flex flex-col justify-center items-center">
-        <div>welcome back to resume.tracker</div>
+        <div>welcome back to JAM</div>
         <Card className="w-[350px] mt-24">
           <CardHeader>
             <div className="w-full flex justify-between items-center">
@@ -59,7 +82,7 @@ export default function Authentication() {
               </Button>
             </div>
             <CardDescription>
-              Login to continue tracking you job applications.
+              Login to continue job application management.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -105,7 +128,7 @@ export default function Authentication() {
   } else {
     return (
       <div className="w-full h-screen flex flex-col justify-center items-center">
-        <div>welcome to resume.tracker</div>
+        <div>welcome to JAM</div>
         <Card className="w-[350px] mt-24">
           <CardHeader>
             <div className="w-full flex justify-between items-center">
@@ -115,11 +138,29 @@ export default function Authentication() {
               </Button>
             </div>
             <CardDescription>
-              Create an account to start tracking you job applications.
+              Create an account to start job application management.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid w-full items-center gap-4">
+              <div className="flex flex-col space-y-1.5">
+                <Label htmlFor="firstName">First Name</Label>
+                <Input
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  id="firstName"
+                  placeholder="Jane"
+                />
+              </div>
+              <div className="flex flex-col space-y-1.5">
+                <Label htmlFor="lastName">Last Name</Label>
+                <Input
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  id="lastName"
+                  placeholder="Doe"
+                />
+              </div>
               <div className="flex flex-col space-y-1.5">
                 <Label htmlFor="email">Email</Label>
                 <Input
@@ -129,6 +170,11 @@ export default function Authentication() {
                   placeholder="example@mail.com"
                 />
               </div>
+              {error && (
+                <div className="flex flex-col space-y-1.5">
+                  <p className="text-red-500">{error}</p>
+                </div>
+              )}
               <div className="flex flex-col space-y-1.5">
                 <Label htmlFor="password">Password</Label>
                 <div className="relative flex justify-center items-center">
